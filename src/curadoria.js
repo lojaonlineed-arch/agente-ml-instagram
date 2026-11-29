@@ -20,6 +20,19 @@ export function readQueue() {
     .filter((l) => l && !l.startsWith('#') && /^https?:\/\//.test(l));
 }
 
+/**
+ * Fila na planilha do Google (opcional): config.json -> "planilhaCsv" com o link
+ * "Publicar na web" em formato CSV. Qualquer célula com um link http entra na fila,
+ * na ordem da planilha. Links já postados são pulados automaticamente.
+ */
+export async function readSheetQueue(url) {
+  if (!url) return [];
+  const res = await fetch(url, { redirect: 'follow' });
+  if (!res.ok) throw new Error(`Planilha respondeu ${res.status}. Confira se ela está publicada na web como CSV.`);
+  const csv = await res.text();
+  return [...csv.matchAll(/https?:\/\/[^\s,"]+/g)].map((m) => m[0]);
+}
+
 export function addToQueue(texto) {
   const links = String(texto).split(/[\s,]+/).filter((l) => /^https?:\/\//.test(l));
   if (!links.length) throw new Error('Nenhum link válido informado.');

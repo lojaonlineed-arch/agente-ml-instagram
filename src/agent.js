@@ -18,7 +18,7 @@ import { renderPost } from './image.js';
 import { uploadImage, hostingMode } from './upload.js';
 import { publishImage, maybeRefreshToken, accountInfo, publishingQuota } from './instagram.js';
 import { buildVitrine } from './vitrine.js';
-import { readQueue, fetchProduct, removeFromQueue } from './curadoria.js';
+import { readQueue, readSheetQueue, fetchProduct, removeFromQueue } from './curadoria.js';
 
 await loadEnv();
 const args = process.argv.slice(2);
@@ -26,6 +26,15 @@ const DRY = args.includes('--dry-run');
 const TESTE = args.includes('--teste');
 const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'config.json'), 'utf8'));
 const TEM_API_ML = !!(process.env.ML_CLIENT_ID && process.env.ML_CLIENT_SECRET);
+
+/** Links da fila: arquivo data/produtos.txt + planilha do Google (se configurada), sem os já postados. */
+async function linksNaFila() {
+  const jaPostados = new Set(readJSON('postados.json', []).map((p) => p.link));
+  let planilha = [];
+  try { planilha = await readSheetQueue(cfg.planilhaCsv); }
+  catch (e) { console.error(`❌ Planilha: ${e.message}`); }
+  return [...new Set([...readQueue(), ...planilha])].filter((l) => !jaPostados.has(l));
+}
 
 async function coletarCandidatos(jaUsados) {
   const todos = [];
@@ -78,7 +87,11 @@ async function checar() {
   const erro = (nome, e) => { console.log(`❌ ${nome}: ${e.message || e}`); falhas++; };
   let falhas = 0;
 
-  const fila = readQueue();
+  if (cfg.planilhaCsv) {
+    try { ok('Planilha', `${(await readSheetQueue(cfg.planilhaCsv)).length} link(s) encontrados`); }
+    catch (e) { erro('Planilha', e); }
+  }
+  const fila = await linksNaFila();
   if (fila.length) {
     try {
       const p = await fetchProduct(fila[0]);
@@ -137,7 +150,7 @@ async function main() {
 
   // 0) Seus links de afiliado (data/produtos.txt).
   const lidos = [];
-  for (const link of readQueue()) {
+  for (const link of await linksNaFila()) {
     if (lidos.length >= vagas) break;
     try {
       const p = await fetchProduct(link);
