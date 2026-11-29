@@ -11,7 +11,7 @@ on:
         description: 'O que fazer'
         type: choice
         default: adicionar
-        options: [checar, adicionar, teste, preview, postar, afiliado, link, auth_ml]
+        options: [checar, adicionar, teste, preview, postar, tiktok, afiliado, link, auth_ml]
       item_id:
         description: 'modo link: ID do produto (ex.: MLB123...)'
         required: false
@@ -41,6 +41,9 @@ jobs:
           node-version: 22
 
       - run: npm install --omit=dev --no-audit --no-fund
+
+      - name: Instalar ffmpeg (vídeos do TikTok)
+        run: command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null) && ffmpeg -version | head -1
 
       - name: Identidade do git (para salvar imagens e histórico)
         run: |
@@ -76,6 +79,7 @@ jobs:
             teste)   node src/agent.js --teste ;;
             preview) node src/agent.js --dry-run ;;
             postar)  node src/agent.js ;;
+            tiktok)  node src/agent.js --tiktok-recentes ;;
             adicionar) node src/adicionar.js $LINK ;;
             afiliado) node src/setup-afiliado.js "$LINK" ;;
             link)    node src/add-link.js "$ITEM_ID" "$LINK" ;;

@@ -102,6 +102,7 @@ async function postar(item) {
     if (video) console.log(`🎬 TikTok: vídeo pronto na página /tiktok/`);
   } catch (e) {
     console.error(`⚠️  Vídeo do TikTok falhou: ${e.message}`);
+    console.log(`::warning title=TikTok::${e.message.split('\n')[0]}`);
   }
 }
 
@@ -174,8 +175,31 @@ async function checar() {
   if (falhas) process.exitCode = 1;
 }
 
+/** Gera os vídeos do TikTok dos posts das últimas 24h que ficaram sem vídeo. */
+async function tiktokRecentes() {
+  const feitos = new Set(readJSON('tiktok.json', []).map((v) => v.id));
+  const limite = Date.now() - 24 * 3600e3;
+  const faltando = readJSON('postados.json', []).filter((p) => Date.parse(p.data) >= limite && !feitos.has(p.id) && p.link);
+  console.log(`🎬 ${faltando.length} post(s) recente(s) sem vídeo`);
+  for (const p of faltando) {
+    try {
+      const produto = await fetchProduct(p.link);
+      const [item] = await choosePosts([{ ...produto, id: p.id }], cfg, 1);
+      const jpg = await renderPost(item, item.thumbnail);
+      await makeTikTokKit(item, jpg, p.imagem, cfg);
+      console.log(`✅ Vídeo pronto: ${item.titulo}`);
+    } catch (e) {
+      console.error(`❌ ${p.titulo}: ${e.message}`);
+      process.exitCode = 1;
+    }
+  }
+  pruneTikTok();
+  buildTikTokPage(cfg);
+}
+
 async function main() {
   if (args.includes('--checar')) return checar();
+  if (args.includes('--tiktok-recentes')) return tiktokRecentes();
   if (!DRY) await maybeRefreshToken();
 
   const postados = readJSON('postados.json', []);
