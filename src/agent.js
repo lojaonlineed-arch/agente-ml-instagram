@@ -20,6 +20,7 @@ import { publishImage, maybeRefreshToken, accountInfo, publishingQuota } from '.
 import { buildVitrine } from './vitrine.js';
 import { readQueue, readSheetQueue, fetchProduct, removeFromQueue } from './curadoria.js';
 import { facebookEnabled, getPage, publishPhoto as publishFacebook } from './facebook.js';
+import { tiktokEnabled, makeTikTokKit, pruneOld as pruneTikTok, buildTikTokPage } from './tiktok.js';
 
 await loadEnv();
 const args = process.argv.slice(2);
@@ -70,7 +71,11 @@ async function postar(item) {
   fs.writeFileSync(path.join(OUT, `${item.id}.jpg`), jpg);
   fs.writeFileSync(path.join(OUT, `${item.id}.txt`), item.legenda);
 
-  if (DRY) return console.log(`🖼️  Prévia: out/${item.id}.jpg ${link ? '(com link)' : '(SEM link de afiliado)'}`);
+  if (DRY) {
+    try { await makeTikTokKit(item, jpg, null, cfg); console.log(`🎬 Prévia do vídeo: out/${item.id}.mp4`); }
+    catch (e) { console.error(`⚠️  Vídeo do TikTok falhou: ${e.message}`); }
+    return console.log(`🖼️  Prévia: out/${item.id}.jpg ${link ? '(com link)' : '(SEM link de afiliado)'}`);
+  }
 
   const url = await uploadImage(jpg, item.id);
   const { permalink } = await publishImage(url, item.legenda);
@@ -90,6 +95,20 @@ async function postar(item) {
   clearPending(item.id);
   if (item.linkAfiliado) removeFromQueue(item.linkAfiliado);
   console.log(`✅ Postado: ${item.titulo}\n   ${permalink || ''}`);
+
+  // Kit do TikTok (vídeo + legenda). Uma falha aqui não afeta os posts já feitos.
+  try {
+    const { video } = await makeTikTokKit(item, jpg, url, cfg);
+    if (video) console.log(`🎬 TikTok: vídeo pronto na página /tiktok/`);
+  } catch (e) {
+    console.error(`⚠️  Vídeo do TikTok falhou: ${e.message}`);
+  }
+}
+
+function finalizarPaginas() {
+  buildVitrine(cfg);
+  try { pruneTikTok(); buildTikTokPage(cfg); }
+  catch (e) { console.error(`⚠️  Página do TikTok: ${e.message}`); }
 }
 
 async function checar() {
@@ -186,7 +205,7 @@ async function main() {
   }
   if (vagas <= 0 || !TEM_API_ML) {
     if (!TEM_API_ML && !lidos.length) console.log('Nada para postar: adicione links de afiliado com o modo "adicionar".');
-    if (!DRY) buildVitrine(cfg);
+    if (!DRY) finalizarPaginas();
     return;
   }
 
@@ -213,7 +232,7 @@ async function main() {
     }
   }
 
-  if (!DRY) buildVitrine(cfg);
+  if (!DRY) finalizarPaginas();
 }
 
 main().catch((e) => { console.error('💥', e.message); process.exit(1); });
