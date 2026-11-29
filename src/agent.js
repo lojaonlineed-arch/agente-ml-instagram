@@ -3,7 +3,10 @@
 //   node src/agent.js              posta de verdade (só produtos com link de afiliado)
 //   node src/agent.js --dry-run    gera artes e legendas em out/, não posta
 //   node src/agent.js --checar     testa todas as credenciais, sem postar nada
-//   node src/agent.js --teste      publica 1 post real (usa o link normal do anúncio se ainda não houver link de afiliado)
+//   node src/agent.js --teste      publica 1 post real
+// Fontes de produtos, nesta ordem:
+//   1) data/produtos.txt — seus links de afiliado (não precisa da API do Mercado Livre)
+//   2) busca pela API do Mercado Livre (só se ML_CLIENT_ID estiver configurado)
 import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
@@ -15,12 +18,14 @@ import { renderPost } from './image.js';
 import { uploadImage, hostingMode } from './upload.js';
 import { publishImage, maybeRefreshToken, accountInfo, publishingQuota } from './instagram.js';
 import { buildVitrine } from './vitrine.js';
+import { readQueue, fetchProduct, removeFromQueue } from './curadoria.js';
 
 await loadEnv();
 const args = process.argv.slice(2);
 const DRY = args.includes('--dry-run');
 const TESTE = args.includes('--teste');
 const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'config.json'), 'utf8'));
+const TEM_API_ML = !!(process.env.ML_CLIENT_ID && process.env.ML_CLIENT_SECRET);
 
 async function coletarCandidatos(jaUsados) {
   const todos = [];
@@ -44,12 +49,12 @@ async function coletarCandidatos(jaUsados) {
 }
 
 async function postar(item) {
-  let link = getAffiliateLink(item);
+  let link = item.linkAfiliado || getAffiliateLink(item);
   if (!link && TESTE) {
     link = item.permalink;
     console.warn('⚠️  Sem link de afiliado configurado: a vitrine vai apontar para o anúncio normal (sem comissão).');
   }
-  const foto = await bestPicture(item);
+  const foto = item.fonte === 'curadoria' ? item.thumbnail : await bestPicture(item);
   const jpg = await renderPost(item, foto);
   fs.mkdirSync(OUT, { recursive: true });
   fs.writeFileSync(path.join(OUT, `${item.id}.jpg`), jpg);
@@ -64,6 +69,7 @@ async function postar(item) {
     link, imagem: url, instagram: permalink, data: new Date().toISOString() });
   writeJSON('postados.json', postados);
   clearPending(item.id);
+  if (item.linkAfiliado) removeFromQueue(item.linkAfiliado);
   console.log(`✅ Postado: ${item.titulo}\n   ${permalink || ''}`);
 }
 
@@ -72,7 +78,16 @@ async function checar() {
   const erro = (nome, e) => { console.log(`❌ ${nome}: ${e.message || e}`); falhas++; };
   let falhas = 0;
 
-  try {
+  const fila = readQueue();
+  if (fila.length) {
+    try {
+      const p = await fetchProduct(fila[0]);
+      ok('Fila de links', `${fila.length} link(s). 1º: ${p.titulo} — R$ ${p.preco}${p.precoOriginal ? ` (de R$ ${p.precoOriginal})` : ''}`);
+    } catch (e) { erro('Fila de links', e); }
+  } else console.log('➖ Fila de links vazia: adicione links de afiliado com o modo "adicionar"');
+
+  if (!TEM_API_ML) console.log('➖ API do Mercado Livre: não configurada (o agente usa só a fila de links)');
+  else try {
     const r = await search(cfg.termos[0], { limit: 3 });
     ok('Mercado Livre', `busca "${cfg.termos[0]}" trouxe ${r.length} itens (ex.: ${r[0]?.titulo})`);
     const exemplo = r[0] && autoLink(r[0].permalink);
@@ -119,6 +134,33 @@ async function main() {
   const postados = readJSON('postados.json', []);
   const usados = new Set(postados.map((p) => p.id));
   let vagas = TESTE ? 1 : cfg.postsPorExecucao;
+
+  // 0) Seus links de afiliado (data/produtos.txt).
+  const lidos = [];
+  for (const link of readQueue()) {
+    if (lidos.length >= vagas) break;
+    try {
+      const p = await fetchProduct(link);
+      if (usados.has(p.id)) { console.log(`↩️  Já postado antes, removendo da fila: ${p.titulo}`); if (!DRY) removeFromQueue(link); continue; }
+      console.log(`📎 ${p.titulo} — R$ ${p.preco}`);
+      lidos.push(p);
+    } catch (e) {
+      console.error(`❌ ${link}: ${e.message}`);
+    }
+    await sleep(500);
+  }
+  if (lidos.length) {
+    const comLegenda = await choosePosts(lidos, cfg, lidos.length);
+    for (const it of comLegenda) {
+      try { await postar(it); usados.add(it.id); vagas--; }
+      catch (e) { console.error(`❌ Falha ao postar ${it.titulo}: ${e.message}`); }
+    }
+  }
+  if (vagas <= 0 || !TEM_API_ML) {
+    if (!TEM_API_ML && !lidos.length) console.log('Nada para postar: adicione links de afiliado com o modo "adicionar".');
+    if (!DRY) buildVitrine(cfg);
+    return;
+  }
 
   // 1) Primeiro, o que já estava na fila e agora tem link de afiliado.
   const prontos = pendingItems().filter((it) => !usados.has(it.id)).slice(0, vagas);

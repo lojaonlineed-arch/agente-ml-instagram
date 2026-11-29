@@ -3,13 +3,16 @@
   "version": "1.0.0",
   "description": "Agente de IA: pesquisa produtos no Mercado Livre, gera imagem + legenda e posta no Instagram com link de afiliado",
   "type": "module",
-  "engines": { "node": ">=18" },
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "start": "node src/agent.js",
     "preview": "node src/agent.js --dry-run",
     "link": "node src/add-link.js",
     "auth:ml": "node src/ml-auth.js",
-    "afiliado": "node src/setup-afiliado.js"
+    "afiliado": "node src/setup-afiliado.js",
+    "adicionar": "node src/adicionar.js"
   },
   "dependencies": {
     "dotenv": "^16.4.5",

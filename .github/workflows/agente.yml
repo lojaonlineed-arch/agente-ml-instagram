@@ -10,13 +10,13 @@ on:
       modo:
         description: 'O que fazer'
         type: choice
-        default: checar
-        options: [checar, teste, preview, postar, afiliado, link, auth_ml]
+        default: adicionar
+        options: [checar, adicionar, teste, preview, postar, afiliado, link, auth_ml]
       item_id:
         description: 'modo link: ID do produto (ex.: MLB123...)'
         required: false
       link:
-        description: 'modos afiliado/link: um link de afiliado gerado no portal'
+        description: 'adicionar: um ou mais links de afiliado (separados por espaço)'
         required: false
       codigo:
         description: 'modo auth_ml: code devolvido pelo Mercado Livre'
@@ -73,6 +73,7 @@ jobs:
             teste)   node src/agent.js --teste ;;
             preview) node src/agent.js --dry-run ;;
             postar)  node src/agent.js ;;
+            adicionar) node src/adicionar.js $LINK ;;
             afiliado) node src/setup-afiliado.js "$LINK" ;;
             link)    node src/add-link.js "$ITEM_ID" "$LINK" ;;
             auth_ml) node src/ml-auth.js "$CODIGO" ;;

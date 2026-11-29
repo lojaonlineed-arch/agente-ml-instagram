@@ -10,7 +10,7 @@ export async function choosePosts(candidatos, cfg, n) {
     ({ id, titulo, preco, precoOriginal, descontoPct, freteGratis, vendidos, termo }));
 
   const prompt = `Você é o social media de um perfil de Instagram de ${cfg.nicho} (${cfg.perfilInstagram}).
-Abaixo há produtos do Mercado Livre em JSON. Escolha os ${n} melhores para postar hoje,
+Abaixo há produtos do Mercado Livre em JSON. Escolha os ${n} melhores para postar hoje (se ${n} for igual ao total, use todos),
 priorizando desconto real, apelo visual, utilidade e variedade (evite dois produtos quase iguais).
 
 Para cada escolhido, escreva:
@@ -63,7 +63,7 @@ function fallback(candidatos, cfg, n) {
   const vistos = new Set();
   return [...candidatos]
     .sort((a, b) => score(b) - score(a))
-    .filter((c) => !vistos.has(c.termo) && vistos.add(c.termo)) // 1 por termo, para variar
+    .filter((c) => c.fonte === 'curadoria' || (!vistos.has(c.termo) && vistos.add(c.termo))) // 1 por termo, para variar
     .slice(0, n)
     .map((c) => ({
       ...c,
