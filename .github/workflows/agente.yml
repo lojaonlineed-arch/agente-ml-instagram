@@ -67,6 +67,8 @@ jobs:
           IG_API_HOST: ${{ vars.IG_API_HOST }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          FB_ACCESS_TOKEN: ${{ secrets.FB_ACCESS_TOKEN }}
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
         run: |
           case "$MODO" in
             checar)  node src/agent.js --checar ;;

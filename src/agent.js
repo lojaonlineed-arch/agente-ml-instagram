@@ -19,6 +19,7 @@ import { uploadImage, hostingMode } from './upload.js';
 import { publishImage, maybeRefreshToken, accountInfo, publishingQuota } from './instagram.js';
 import { buildVitrine } from './vitrine.js';
 import { readQueue, readSheetQueue, fetchProduct, removeFromQueue } from './curadoria.js';
+import { facebookEnabled, getPage, publishPhoto as publishFacebook } from './facebook.js';
 
 await loadEnv();
 const args = process.argv.slice(2);
@@ -73,9 +74,18 @@ async function postar(item) {
 
   const url = await uploadImage(jpg, item.id);
   const { permalink } = await publishImage(url, item.legenda);
+  let facebook = null;
+  if (facebookEnabled()) {
+    try {
+      facebook = (await publishFacebook(url, item.legenda, link)).permalink;
+      console.log(`📘 Facebook: ${facebook}`);
+    } catch (e) {
+      console.error(`⚠️  Instagram OK, mas o Facebook falhou: ${e.message}`);
+    }
+  }
   const postados = readJSON('postados.json', []);
   postados.push({ id: item.id, titulo: item.titulo, preco: item.preco, precoOriginal: item.precoOriginal,
-    link, imagem: url, instagram: permalink, data: new Date().toISOString() });
+    link, imagem: url, instagram: permalink, facebook, data: new Date().toISOString() });
   writeJSON('postados.json', postados);
   clearPending(item.id);
   if (item.linkAfiliado) removeFromQueue(item.linkAfiliado);
@@ -135,6 +145,11 @@ async function checar() {
     const quota = await publishingQuota().catch(() => null);
     ok('Instagram', `conta @${username}${quota ? ` — posts via API nas últimas 24h: ${quota.quota_usage}` : ''}`);
   } catch (e) { erro('Instagram', e); }
+
+  if (facebookEnabled()) {
+    try { const p = await getPage(); ok('Facebook', `Página "${p.name}" (${p.id})`); }
+    catch (e) { erro('Facebook', e); }
+  } else console.log('➖ Facebook: FB_ACCESS_TOKEN não configurado (posta só no Instagram)');
 
   console.log(falhas ? `\n${falhas} problema(s) para corrigir.` : '\nTudo certo! Pode rodar o modo "teste".');
   if (falhas) process.exitCode = 1;
