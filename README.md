@@ -6,7 +6,9 @@ Agente em Node.js que posta ofertas de afiliado do Mercado Livre no Instagram, s
 2. **Escreve a legenda** com IA (Claude) ou por template, com hashtags e `#publi`.
 3. **Cria a arte** 1080×1350 (foto, preço "de/por", selo de desconto, "link na bio").
 4. **Posta no Instagram** pela API oficial.
-5. Atualiza a **vitrine "link na bio"** (`docs/index.html`) com o seu link de afiliado de cada produto.
+5. Publica também na **Página do Facebook** (com o link de afiliado clicável), se `FB_ACCESS_TOKEN` estiver configurado.
+6. Gera um **vídeo vertical para o TikTok** de cada produto, com legenda pronta, na página `/tiktok/` (baixar, copiar legenda, marcar "já postei"). Os vídeos ficam na Release "tiktok" e são apagados após 30 dias.
+7. Atualiza a **vitrine "link na bio"** (`docs/index.html`) com o seu link de afiliado de cada produto.
 
 ```
 fila de links (meli.la/...) ──► lê a página ──► legenda ──► arte ──► Instagram ──► vitrine
