@@ -2,7 +2,14 @@
 // Fluxo: cria container com image_url pública -> espera FINISHED -> media_publish.
 import { sleep, readJSON, writeJSON, saveSecretForCI } from './store.js';
 
-const base = () => `https://${process.env.IG_API_HOST || 'graph.instagram.com'}/${process.env.IG_API_VERSION || 'v25.0'}`;
+// Host da API conforme o tipo de token:
+//  - token do login do Instagram (começa com "IG")      -> graph.instagram.com
+//  - token de usuário do sistema / login unificado / FB -> graph.facebook.com
+export function apiHost() {
+  if (process.env.IG_API_HOST) return process.env.IG_API_HOST;
+  return (process.env.IG_ACCESS_TOKEN || '').startsWith('IG') ? 'graph.instagram.com' : 'graph.facebook.com';
+}
+const base = () => `https://${apiHost()}/${process.env.IG_API_VERSION || 'v25.0'}`;
 
 async function call(method, path, params = {}) {
   const url = new URL(base() + path);
@@ -42,7 +49,7 @@ export async function publishImage(imageUrl, caption) {
  * Só existe para login do Instagram (graph.instagram.com).
  */
 export async function maybeRefreshToken() {
-  if ((process.env.IG_API_HOST || 'graph.instagram.com') !== 'graph.instagram.com') return;
+  if (apiHost() !== 'graph.instagram.com') return; // token de usuário do sistema não expira
   const estado = readJSON('ig-token.json', {});
   if (estado.renovadoEm && Date.now() - Date.parse(estado.renovadoEm) < 7 * 864e5) return;
 
