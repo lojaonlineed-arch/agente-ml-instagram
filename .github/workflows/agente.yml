@@ -1,0 +1,104 @@
+name: Agente ML -> Instagram
+
+on:
+  # Horários em UTC. 13h, 17h e 23h UTC = 9h, 13h e 19h em Campo Grande (UTC-4).
+  schedule:
+    - cron: '7 13,17,23 * * *'
+  # Botão "Run workflow" (funciona pelo app do GitHub no celular)
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: 'O que fazer'
+        type: choice
+        default: checar
+        options: [checar, teste, preview, postar, afiliado, link, auth_ml]
+      item_id:
+        description: 'modo link: ID do produto (ex.: MLB123...)'
+        required: false
+      link:
+        description: 'modos afiliado/link: um link de afiliado gerado no portal'
+        required: false
+      codigo:
+        description: 'modo auth_ml: code devolvido pelo Mercado Livre'
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: agente
+  cancel-in-progress: false
+
+jobs:
+  rodar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - run: npm install --omit=dev --no-audit --no-fund
+
+      - name: Identidade do git (para salvar imagens e histórico)
+        run: |
+          git config user.name "agente-bot"
+          git config user.email "agente-bot@users.noreply.github.com"
+
+      - name: Executar agente
+        env:
+          MODO: ${{ inputs.modo || 'postar' }}
+          ITEM_ID: ${{ inputs.item_id }}
+          LINK: ${{ inputs.link }}
+          CODIGO: ${{ inputs.codigo }}
+          ML_CLIENT_ID: ${{ secrets.ML_CLIENT_ID }}
+          ML_CLIENT_SECRET: ${{ secrets.ML_CLIENT_SECRET }}
+          ML_REDIRECT_URI: ${{ secrets.ML_REDIRECT_URI }}
+          ML_REFRESH_TOKEN: ${{ secrets.ML_REFRESH_TOKEN }}
+          ML_MATT_WORD: ${{ secrets.ML_MATT_WORD }}
+          ML_MATT_TOOL: ${{ secrets.ML_MATT_TOOL }}
+          ML_AFFILIATE_PARAMS: ${{ secrets.ML_AFFILIATE_PARAMS }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
+          CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
+          CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
+          IG_API_HOST: ${{ vars.IG_API_HOST || 'graph.instagram.com' }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+        run: |
+          case "$MODO" in
+            checar)  node src/agent.js --checar ;;
+            teste)   node src/agent.js --teste ;;
+            preview) node src/agent.js --dry-run ;;
+            postar)  node src/agent.js ;;
+            afiliado) node src/setup-afiliado.js "$LINK" ;;
+            link)    node src/add-link.js "$ITEM_ID" "$LINK" ;;
+            auth_ml) node src/ml-auth.js "$CODIGO" ;;
+            *) echo "Modo desconhecido: $MODO"; exit 1 ;;
+          esac
+
+      # Tokens renovados voltam para os Secrets (o do ML muda a cada renovação).
+      - name: Atualizar tokens nos Secrets
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+        run: |
+          if [ -f .tokens/ml-refresh-token ]; then gh secret set ML_REFRESH_TOKEN < .tokens/ml-refresh-token && echo "ML_REFRESH_TOKEN atualizado"; fi
+          if [ -f .tokens/ig-token ]; then gh secret set IG_ACCESS_TOKEN < .tokens/ig-token && echo "IG_ACCESS_TOKEN atualizado"; fi
+
+      # Histórico, fila de links e vitrine ficam no repositório.
+      - name: Salvar estado
+        if: always()
+        run: |
+          git add data docs
+          git diff --cached --quiet || (git commit -m "agente: atualiza estado [skip ci]" && git push)
+
+      - name: Guardar prévias das artes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: artes
+          path: out/
+          if-no-files-found: ignore
