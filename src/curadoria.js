@@ -72,10 +72,14 @@ export function parseProductHtml(html, finalUrl) {
   const offers = [ld?.offers].flat()[0] || {};
   const imagem = [ld?.image].flat()[0];
 
-  const titulo = ld?.name || meta('og:title')?.replace(/\s*\|\s*Mercado Livre.*$/i, '');
+  const titulo = (ld?.name || meta('og:title') || '')
+    .replace(/\s*\|\s*Mercado Livre.*$/i, '')
+    .replace(/\s*-\s*R\$\s*[\d.,]+\s*$/i, ''); // o ML coloca " - R$ 54,99" no fim do og:title
   const preco = num(offers.price ?? offers.lowPrice) ?? num(meta('price')) ?? num(meta('product:price:amount'))
     ?? num(html.match(/"price"\s*:\s*([\d.]+)/)?.[1]);
-  const precoOriginalRaw = num(html.match(/"original_price"\s*:\s*([\d.]+)/)?.[1]);
+  const precoOriginalRaw = num(html.match(/"original_price"\s*:\s*\{?\s*(?:"value"\s*:\s*)?([\d.]+)/)?.[1])
+    ?? reaisPorExtenso(html.match(/aria-label="Antes:\s*([^"]+)"/i)?.[1])
+    ?? num(html.match(/"previous_price"\s*:\s*\{?\s*(?:"value"\s*:\s*)?([\d.]+)/)?.[1]);
   const precoOriginal = precoOriginalRaw && preco && precoOriginalRaw > preco ? precoOriginalRaw : null;
   const thumbnail = (typeof imagem === 'string' ? imagem : imagem?.url) || meta('og:image');
 
@@ -96,6 +100,12 @@ export function parseProductHtml(html, finalUrl) {
     thumbnail,
     vendidos: null,
   };
+}
+
+/** "54 reais com 99 centavos" -> 54.99 */
+function reaisPorExtenso(txt) {
+  const m = txt?.match(/([\d.]+)\s*reais(?:\s*com\s*(\d+)\s*centavos)?/i);
+  return m ? Number(m[1].replace(/\./g, '')) + (m[2] ? Number(m[2]) / 100 : 0) : null;
 }
 
 function num(v) {
