@@ -26,6 +26,21 @@ await loadEnv();
 const args = process.argv.slice(2);
 const DRY = args.includes('--dry-run');
 const TESTE = args.includes('--teste');
+const AGENDADO = args.includes('--agendado');
+
+// Horários de postagem (relógio de Brasília). Cada execução agendada pertence ao último horário
+// que já passou; se esse horário já foi postado, ela não faz nada. Assim o disparo externo
+// (pontual) e o agendamento do GitHub (atrasado, de reserva) não duplicam posts.
+const HORARIOS = [9, 13, 19];
+function horarioAtual() {
+  const agora = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' }));
+  const h = agora.getHours();
+  const dia = new Date(agora);
+  let slot = [...HORARIOS].reverse().find((x) => x <= h);
+  if (slot === undefined) { slot = HORARIOS[HORARIOS.length - 1]; dia.setDate(dia.getDate() - 1); }
+  const d = `${dia.getFullYear()}-${String(dia.getMonth() + 1).padStart(2, '0')}-${String(dia.getDate()).padStart(2, '0')}`;
+  return `${d} ${String(slot).padStart(2, '0')}h`;
+}
 const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'config.json'), 'utf8'));
 const TEM_API_ML = !!(process.env.ML_CLIENT_ID && process.env.ML_CLIENT_SECRET);
 
@@ -200,6 +215,18 @@ async function tiktokRecentes() {
 async function main() {
   if (args.includes('--checar')) return checar();
   if (args.includes('--tiktok-recentes')) return tiktokRecentes();
+  if (AGENDADO) {
+    const slot = horarioAtual();
+    const feitos = readJSON('horarios.json', []);
+    if (feitos.includes(slot)) {
+      console.log(`⏭️  O horário ${slot} (Brasília) já foi postado. Nada a fazer.`);
+      return;
+    }
+    console.log(`🕘 Postando o horário ${slot} (Brasília)`);
+    process.on('exit', (code) => {
+      if (code === 0) writeJSON('horarios.json', [...readJSON('horarios.json', []), slot].slice(-60));
+    });
+  }
   if (!DRY) await maybeRefreshToken();
 
   const postados = readJSON('postados.json', []);

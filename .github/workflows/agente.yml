@@ -11,7 +11,7 @@ on:
         description: 'O que fazer'
         type: choice
         default: adicionar
-        options: [checar, adicionar, teste, preview, postar, tiktok, afiliado, link, auth_ml]
+        options: [checar, adicionar, teste, preview, postar, agendado, tiktok, afiliado, link, auth_ml]
       item_id:
         description: 'modo link: ID do produto (ex.: MLB123...)'
         required: false
@@ -52,7 +52,7 @@ jobs:
 
       - name: Executar agente
         env:
-          MODO: ${{ inputs.modo || 'postar' }}
+          MODO: ${{ inputs.modo || 'agendado' }}
           ITEM_ID: ${{ inputs.item_id }}
           LINK: ${{ inputs.link }}
           CODIGO: ${{ inputs.codigo }}
@@ -79,6 +79,7 @@ jobs:
             teste)   node src/agent.js --teste ;;
             preview) node src/agent.js --dry-run ;;
             postar)  node src/agent.js ;;
+            agendado) node src/agent.js --agendado ;;
             tiktok)  node src/agent.js --tiktok-recentes ;;
             adicionar) node src/adicionar.js $LINK ;;
             afiliado) node src/setup-afiliado.js "$LINK" ;;
