@@ -18,8 +18,8 @@ export async function renderVerticalFrame(postJpg, item, cfg = {}) {
     <rect width="100%" height="335" fill="#FFE600"/>
     <rect y="335" width="100%" height="${H - 335}" fill="#FFF4A3"/>
     <text x="540" y="200" text-anchor="middle" font-family="DejaVu Sans, Arial" font-size="72" font-weight="800" fill="${corEscura}">OFERTA DO DIA</text>
-    <text x="540" y="1760" text-anchor="middle" font-family="DejaVu Sans, Arial" font-size="40" font-weight="700" fill="#222">Código no Mercado Livre:</text>
-    <text x="540" y="1830" text-anchor="middle" font-family="DejaVu Sans Mono, monospace" font-size="56" font-weight="800" fill="${corEscura}">${esc(item.id)}</text>
+    <text x="540" y="1760" text-anchor="middle" font-family="DejaVu Sans, Arial" font-size="44" font-weight="700" fill="#222">Compre pelo link da bio</text>
+    <text x="540" y="1835" text-anchor="middle" font-family="DejaVu Sans, Arial" font-size="60" font-weight="800" fill="${corEscura}">LINK NA BIO</text>
     ${cfg.perfilTiktok ? `<text x="540" y="275" text-anchor="middle" font-family="DejaVu Sans, Arial" font-size="38" fill="#444">${esc(cfg.perfilTiktok)} • link na bio</text>` : ''}
   </svg>`;
   return sharp(Buffer.from(svg))
@@ -47,12 +47,13 @@ export function renderVideo(frameJpg, outFile, seconds = 7) {
   return outFile;
 }
 
-/** Legenda para o TikTok: links não são clicáveis lá, então entra o código do produto. */
+/** Legenda para o TikTok: links não são clicáveis lá, então direciona para o link da bio. */
 export function tiktokCaption(legenda, id) {
   // o "link na bio @perfil-do-instagram" não faz sentido no TikTok
   const linhas = legenda.split('\n').filter((l) => !/link na bio/i.test(l));
   const iHashtags = linhas.findIndex((l) => l.trim().startsWith('#'));
-  const extra = `🔎 Busque no app do Mercado Livre o código: ${id}\n👉 Ou toque no link da bio`;
+  // Só o link de afiliado garante a comissão: o código público do anúncio (MLB...) não identifica você.
+  const extra = '👉 Link na bio para comprar com desconto';
   if (iHashtags === -1) return `${legenda}\n${extra}`;
   linhas.splice(iHashtags, 0, extra);
   return linhas.join('\n');

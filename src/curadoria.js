@@ -13,6 +13,12 @@ const CABECALHO = `# Cole aqui seus links de afiliado do Mercado Livre, um por l
 # O agente publica de cima para baixo e apaga a linha depois de postar.
 `;
 
+/** Links gerados pelo portal/app de afiliados (meli.la, mercadolivre.com/sec, /social). */
+export function ehLinkAfiliado(link) {
+  return /^https:\/\/(meli\.la\/|(www\.)?mercadoli(vre|bre)\.com(\.br)?\/(sec|social)\/)/i.test(link)
+    || /[?&]matt_tool=/.test(link);
+}
+
 export function readQueue() {
   if (!fs.existsSync(FILA)) return [];
   return fs.readFileSync(FILA, 'utf8').split('\n')
@@ -36,6 +42,11 @@ export async function readSheetQueue(url) {
 export function addToQueue(texto) {
   const links = String(texto).split(/[\s,]+/).filter((l) => /^https?:\/\//.test(l));
   if (!links.length) throw new Error('Nenhum link válido informado.');
+  const semAfiliado = links.filter((l) => !ehLinkAfiliado(l));
+  if (semAfiliado.length) {
+    console.warn(`⚠️  ${semAfiliado.length} link(s) não parecem links de afiliado (meli.la/...): ${semAfiliado.join(' ')}\n` +
+      '   Link comum de produto NÃO gera comissão. Gere pelo botão Compartilhar da Central de Afiliados.');
+  }
   const atual = fs.existsSync(FILA) ? fs.readFileSync(FILA, 'utf8') : CABECALHO;
   fs.mkdirSync(DATA, { recursive: true });
   fs.writeFileSync(FILA, atual.replace(/\n*$/, '\n') + links.join('\n') + '\n');

@@ -67,7 +67,6 @@ export function buildTikTokPage(cfg) {
     <div class="info">
       <strong>${esc(v.titulo)}</strong>
       <span class="meta">${brl(v.preco)} · ${new Date(v.data).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
-      <span class="meta">Código: <b>${esc(v.id)}</b></span>
       <div class="acoes">
         <a class="btn" href="${esc(v.video)}">⬇️ Baixar vídeo</a>
         <button class="btn" data-copiar>📋 Copiar legenda</button>

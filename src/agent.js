@@ -18,7 +18,7 @@ import { renderPost } from './image.js';
 import { uploadImage, hostingMode } from './upload.js';
 import { publishImage, maybeRefreshToken, accountInfo, publishingQuota } from './instagram.js';
 import { buildVitrine } from './vitrine.js';
-import { readQueue, readSheetQueue, fetchProduct, removeFromQueue } from './curadoria.js';
+import { readQueue, readSheetQueue, fetchProduct, removeFromQueue, ehLinkAfiliado } from './curadoria.js';
 import { facebookEnabled, getPage, publishPhoto as publishFacebook } from './facebook.js';
 import { tiktokEnabled, makeTikTokKit, pruneOld as pruneTikTok, buildTikTokPage } from './tiktok.js';
 
@@ -137,6 +137,8 @@ async function checar() {
     catch (e) { erro('Planilha', e); }
   }
   const fila = await linksNaFila();
+  const semAfiliado = fila.filter((l) => !ehLinkAfiliado(l));
+  if (semAfiliado.length) erro('Links sem afiliado', `${semAfiliado.length} link(s) na fila não são de afiliado (não geram comissão): ${semAfiliado.slice(0, 5).join(' ')}`);
   if (fila.length) {
     try {
       const p = await fetchProduct(fila[0]);
