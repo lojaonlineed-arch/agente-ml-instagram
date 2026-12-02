@@ -1,10 +1,13 @@
 name: Agente ML -> Instagram
 
 on:
-  # Reserva (o GitHub atrasa 40-70 min); o disparo pontual vem do cron-job.org no modo "agendado".
-  # Horários em UTC: 12h, 15h, 19h e 23h UTC = 9h, 12h, 16h e 20h em Brasília (UTC-3).
+  # Posts às 9h, 12h, 16h e 20h de Brasília (12h, 15h, 19h e 23h UTC).
+  # O GitHub costuma atrasar 40-70 min, então disparamos ~55 min ANTES de cada horário,
+  # e de novo 5 min depois como reserva (se o primeiro for pulado). O modo "agendado" garante
+  # um post por horário, sem duplicar. Para pontualidade total, use também o cron-job.org.
   schedule:
-    - cron: '7 12,15,19,23 * * *'
+    - cron: '5 11,14,18,22 * * *'
+    - cron: '5 12,15,19,23 * * *'
   # Botão "Run workflow" (funciona pelo app do GitHub no celular)
   workflow_dispatch:
     inputs:

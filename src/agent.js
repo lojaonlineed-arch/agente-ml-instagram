@@ -32,8 +32,11 @@ const AGENDADO = args.includes('--agendado');
 // que já passou; se esse horário já foi postado, ela não faz nada. Assim o disparo externo
 // (pontual) e o agendamento do GitHub (atrasado, de reserva) não duplicam posts.
 const HORARIOS = [9, 12, 16, 20];
+// Uma execução que chega até 75 min ANTES de um horário já conta para ele: o GitHub é disparado
+// adiantado para compensar o atraso típico dele, e assim o post cai perto do horário certo.
+const ANTECEDENCIA_MIN = 75;
 function horarioAtual() {
-  const agora = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' }));
+  const agora = new Date(new Date(Date.now() + ANTECEDENCIA_MIN * 60e3).toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' }));
   const h = agora.getHours();
   const dia = new Date(agora);
   let slot = [...HORARIOS].reverse().find((x) => x <= h);
