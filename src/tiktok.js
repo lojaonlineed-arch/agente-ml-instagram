@@ -22,11 +22,17 @@ function ensureRelease() {
 }
 
 /** Gera o vídeo do produto. Se estiver no GitHub, sobe o vídeo e registra na página. */
-export async function makeTikTokKit(item, postJpg, imagemUrl, cfg) {
+/** Gera só o MP4 vertical (usado nos Reels e no TikTok). */
+export async function makeVideo(item, postJpg, cfg) {
   fs.mkdirSync(OUT, { recursive: true });
   const frame = await renderVerticalFrame(postJpg, item, cfg);
   const arquivo = path.join(OUT, `${item.id}.mp4`);
   renderVideo(frame, arquivo);
+  return arquivo;
+}
+
+export async function makeTikTokKit(item, postJpg, imagemUrl, cfg, mp4Pronto = null) {
+  const arquivo = mp4Pronto && fs.existsSync(mp4Pronto) ? mp4Pronto : await makeVideo(item, postJpg, cfg);
   const legenda = tiktokCaption(item.legenda, item.id);
   fs.writeFileSync(path.join(OUT, `${item.id}-tiktok.txt`), legenda);
   if (!tiktokEnabled()) return { arquivo, video: null };

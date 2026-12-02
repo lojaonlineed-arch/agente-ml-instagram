@@ -45,6 +45,29 @@ export function facebookCaption(legenda, link) {
     : `${legenda}\n\n${linha}`;
 }
 
+/** Publica um Reel na Página: inicia sessão -> envia o vídeo para rupload -> finaliza como PUBLISHED. */
+export async function publishReel(mp4Path, legenda, link) {
+  const fs = await import('node:fs');
+  const page = await getPage();
+  const { video_id: videoId, upload_url: uploadUrl } = await call('POST', `/${page.id}/video_reels`, {
+    upload_phase: 'start', access_token: page.access_token,
+  });
+  const video = fs.readFileSync(mp4Path);
+  const up = await fetch(uploadUrl, {
+    method: 'POST',
+    headers: { Authorization: `OAuth ${page.access_token}`, offset: '0', file_size: String(video.length) },
+    body: video,
+  });
+  const upJson = await up.json().catch(() => ({}));
+  if (!up.ok || upJson.success === false) throw new Error(`Upload do Reel ${up.status}: ${JSON.stringify(upJson)}`);
+
+  await call('POST', `/${page.id}/video_reels`, {
+    upload_phase: 'finish', video_id: videoId, video_state: 'PUBLISHED',
+    description: facebookCaption(legenda, link), access_token: page.access_token,
+  });
+  return { postId: videoId, permalink: `https://www.facebook.com/reel/${videoId}`, pagina: page.name };
+}
+
 export async function publishPhoto(imageUrl, legenda, link) {
   const page = await getPage();
   const { post_id, id } = await call('POST', `/${page.id}/photos`, {

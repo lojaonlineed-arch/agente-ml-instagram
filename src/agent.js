@@ -16,11 +16,11 @@ import { choosePosts } from './ai.js';
 import { getAffiliateLink, autoLink, savePending, pendingItems, clearPending } from './affiliate.js';
 import { renderPost } from './image.js';
 import { uploadImage, hostingMode } from './upload.js';
-import { publishImage, maybeRefreshToken, accountInfo, publishingQuota } from './instagram.js';
+import { publishImage, publishReel, maybeRefreshToken, accountInfo, publishingQuota } from './instagram.js';
 import { buildVitrine } from './vitrine.js';
 import { readQueue, readSheetQueue, fetchProduct, removeFromQueue, ehLinkAfiliado } from './curadoria.js';
-import { facebookEnabled, getPage, publishPhoto as publishFacebook } from './facebook.js';
-import { tiktokEnabled, makeTikTokKit, pruneOld as pruneTikTok, buildTikTokPage } from './tiktok.js';
+import { facebookEnabled, getPage, publishPhoto as publishFacebook, publishReel as publishFacebookReel } from './facebook.js';
+import { tiktokEnabled, makeTikTokKit, makeVideo, pruneOld as pruneTikTok, buildTikTokPage } from './tiktok.js';
 
 await loadEnv();
 const args = process.argv.slice(2);
@@ -31,7 +31,7 @@ const AGENDADO = args.includes('--agendado');
 // Horários de postagem (relógio de Brasília). Cada execução agendada pertence ao último horário
 // que já passou; se esse horário já foi postado, ela não faz nada. Assim o disparo externo
 // (pontual) e o agendamento do GitHub (atrasado, de reserva) não duplicam posts.
-const HORARIOS = [9, 13, 19];
+const HORARIOS = [9, 12, 16, 20];
 function horarioAtual() {
   const agora = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' }));
   const h = agora.getHours();
@@ -93,11 +93,40 @@ async function postar(item) {
   }
 
   const url = await uploadImage(jpg, item.id);
-  const { permalink } = await publishImage(url, item.legenda);
+
+  // Reels têm muito mais alcance que foto. Se o vídeo ou o Reel falhar, cai para a foto.
+  const querReels = (cfg.formato || 'reels') === 'reels';
+  let mp4 = null;
+  if (querReels) {
+    try { mp4 = await makeVideo(item, jpg, cfg); }
+    catch (e) { console.error(`⚠️  Não gerei o vídeo (${e.message}); vou postar foto.`); }
+  }
+
+  let permalink = null;
+  let formato = 'foto';
+  if (mp4) {
+    try {
+      ({ permalink } = await publishReel(mp4, item.legenda));
+      formato = 'reels';
+    } catch (e) {
+      console.error(`⚠️  Reel no Instagram falhou (${e.message}); postando como foto.`);
+      console.log(`::warning title=Reel Instagram::${e.message.split('\n')[0]}`);
+    }
+  }
+  if (!permalink) ({ permalink } = await publishImage(url, item.legenda));
+  console.log(`📸 Instagram (${formato}): ${permalink || ''}`);
+
   let facebook = null;
   if (facebookEnabled()) {
     try {
-      facebook = (await publishFacebook(url, item.legenda, link)).permalink;
+      if (mp4) {
+        try { facebook = (await publishFacebookReel(mp4, item.legenda, link)).permalink; }
+        catch (e) {
+          console.error(`⚠️  Reel no Facebook falhou (${e.message}); postando como foto.`);
+          console.log(`::warning title=Reel Facebook::${e.message.split('\n')[0]}`);
+        }
+      }
+      if (!facebook) facebook = (await publishFacebook(url, item.legenda, link)).permalink;
       console.log(`📘 Facebook: ${facebook}`);
     } catch (e) {
       console.error(`⚠️  Instagram OK, mas o Facebook falhou: ${e.message}`);
@@ -105,7 +134,7 @@ async function postar(item) {
   }
   const postados = readJSON('postados.json', []);
   postados.push({ id: item.id, titulo: item.titulo, preco: item.preco, precoOriginal: item.precoOriginal,
-    link, imagem: url, instagram: permalink, facebook, data: new Date().toISOString() });
+    link, imagem: url, instagram: permalink, facebook, formato, data: new Date().toISOString() });
   writeJSON('postados.json', postados);
   clearPending(item.id);
   if (item.linkAfiliado) removeFromQueue(item.linkAfiliado);
@@ -113,7 +142,7 @@ async function postar(item) {
 
   // Kit do TikTok (vídeo + legenda). Uma falha aqui não afeta os posts já feitos.
   try {
-    const { video } = await makeTikTokKit(item, jpg, url, cfg);
+    const { video } = await makeTikTokKit(item, jpg, url, cfg, mp4);
     if (video) console.log(`🎬 TikTok: vídeo pronto na página /tiktok/`);
   } catch (e) {
     console.error(`⚠️  Vídeo do TikTok falhou: ${e.message}`);

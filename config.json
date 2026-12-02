@@ -5,20 +5,21 @@
     "smartwatch",
     "tênis corrida"
   ],
-  "postsPorExecucao": 3,
+  "postsPorExecucao": 1,
   "descontoMinimoPct": 15,
   "precoMaximo": 1500,
   "somenteFreteGratis": false,
   "somenteNovos": true,
-  "nicho": "achadinhos e ofertas com bom custo-benefício",
+  "nicho": "perfumes e achadinhos com desconto real do Mercado Livre",
   "perfilInstagram": "@edinaldosilva.lojaoficial",
   "hashtagsFixas": [
-    "#achadinhos",
+    "#perfumes",
     "#ofertas",
-    "#mercadolivre",
+    "#achadinhos",
     "#publi"
   ],
   "parametrosAfiliado": "matt_word=ca20241222142530&matt_tool=68054472",
   "planilhaCsv": "",
-  "perfilTiktok": "@edinaldo.silva0844"
+  "perfilTiktok": "@edinaldo.silva0844",
+  "formato": "reels"
 }

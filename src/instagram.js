@@ -45,6 +45,43 @@ export async function publishImage(imageUrl, caption) {
 }
 
 /**
+ * Publica um Reel enviando o vídeo direto para a Meta (upload "resumable"), sem precisar hospedá-lo.
+ * Fluxo: container REELS -> envia bytes para rupload -> espera FINISHED -> media_publish.
+ */
+export async function publishReel(mp4Path, caption) {
+  const fs = await import('node:fs');
+  const ig = process.env.IG_USER_ID;
+  const version = process.env.IG_API_VERSION || 'v25.0';
+  const { id: containerId } = await call('POST', `/${ig}/media`, {
+    media_type: 'REELS', upload_type: 'resumable', caption, share_to_feed: 'true',
+  });
+
+  const video = fs.readFileSync(mp4Path);
+  const rupload = apiHost() === 'graph.instagram.com' ? 'rupload.instagram.com' : 'rupload.facebook.com';
+  const up = await fetch(`https://${rupload}/ig-api-upload/${version}/${containerId}`, {
+    method: 'POST',
+    headers: { Authorization: `OAuth ${process.env.IG_ACCESS_TOKEN}`, offset: '0', file_size: String(video.length) },
+    body: video,
+  });
+  const upJson = await up.json().catch(() => ({}));
+  if (!up.ok || upJson.success === false) throw new Error(`Upload do Reel ${up.status}: ${JSON.stringify(upJson)}`);
+
+  // o processamento de vídeo demora mais que o de foto: até ~5 minutos
+  let status = '';
+  for (let i = 0; i < 30; i++) {
+    ({ status_code: status } = await call('GET', `/${containerId}`, { fields: 'status_code' }));
+    if (status === 'FINISHED') break;
+    if (status === 'ERROR' || status === 'EXPIRED') throw new Error(`Reel ${status}`);
+    await sleep(10000);
+  }
+  if (status !== 'FINISHED') throw new Error('Reel não terminou de processar a tempo');
+
+  const { id: mediaId } = await call('POST', `/${ig}/media_publish`, { creation_id: containerId });
+  const { permalink } = await call('GET', `/${mediaId}`, { fields: 'permalink' }).catch(() => ({}));
+  return { mediaId, permalink };
+}
+
+/**
  * Renova o token de longa duração (vale ~60 dias) a cada 7 dias.
  * Só existe para login do Instagram (graph.instagram.com).
  */

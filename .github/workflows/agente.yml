@@ -1,9 +1,10 @@
 name: Agente ML -> Instagram
 
 on:
-  # Horários em UTC. 13h, 17h e 23h UTC = 9h, 13h e 19h em Campo Grande (UTC-4).
+  # Reserva (o GitHub atrasa 40-70 min); o disparo pontual vem do cron-job.org no modo "agendado".
+  # Horários em UTC: 12h, 15h, 19h e 23h UTC = 9h, 12h, 16h e 20h em Brasília (UTC-3).
   schedule:
-    - cron: '7 12,16,22 * * *'
+    - cron: '7 12,15,19,23 * * *'
   # Botão "Run workflow" (funciona pelo app do GitHub no celular)
   workflow_dispatch:
     inputs:
