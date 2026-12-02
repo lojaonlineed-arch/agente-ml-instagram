@@ -8,6 +8,11 @@ on:
   schedule:
     - cron: '5 11,14,18,22 * * *'
     - cron: '5 12,15,19,23 * * *'
+  # Disparo remoto: qualquer alteração em data/disparar.txt roda o modo "agendado"
+  # (commits do próprio agente não disparam de novo).
+  push:
+    branches: [main]
+    paths: ['data/disparar.txt']
   # Botão "Run workflow" (funciona pelo app do GitHub no celular)
   workflow_dispatch:
     inputs:
