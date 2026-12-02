@@ -28,21 +28,20 @@ const DRY = args.includes('--dry-run');
 const TESTE = args.includes('--teste');
 const AGENDADO = args.includes('--agendado');
 
-// Horários de postagem (relógio de Brasília). Cada execução agendada pertence ao último horário
-// que já passou; se esse horário já foi postado, ela não faz nada. Assim o disparo externo
-// (pontual) e o agendamento do GitHub (atrasado, de reserva) não duplicam posts.
-const HORARIOS = [9, 12, 16, 20];
-// Uma execução que chega até 75 min ANTES de um horário já conta para ele: o GitHub é disparado
-// adiantado para compensar o atraso típico dele, e assim o post cai perto do horário certo.
-const ANTECEDENCIA_MIN = 75;
-function horarioAtual() {
-  const agora = new Date(new Date(Date.now() + ANTECEDENCIA_MIN * 60e3).toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' }));
-  const h = agora.getHours();
-  const dia = new Date(agora);
-  let slot = [...HORARIOS].reverse().find((x) => x <= h);
-  if (slot === undefined) { slot = HORARIOS[HORARIOS.length - 1]; dia.setDate(dia.getDate() - 1); }
-  const d = `${dia.getFullYear()}-${String(dia.getMonth() + 1).padStart(2, '0')}-${String(dia.getDate()).padStart(2, '0')}`;
-  return `${d} ${String(slot).padStart(2, '0')}h`;
+// Horários de postagem (relógio de Brasília): 1 Reel por hora, das 9h às 20h.
+// Cota do dia: cada execução agendada conta quantos horários já chegaram hoje e quantos posts já
+// foram feitos; se estiver devendo, posta 1. Execução adiantada não faz nada; atrasada ou perdida
+// é compensada na seguinte. O disparo externo (pontual) e o do GitHub (atrasado) nunca duplicam.
+const HORARIOS = [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
+const MARGEM_MIN = 10; // pode postar até 10 min antes do horário
+const INTERVALO_MIN = 25; // nunca dois posts com menos de 25 min de diferença (evita rajadas)
+function cotaDoDia() {
+  const agora = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' }));
+  const dia = `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, '0')}-${String(agora.getDate()).padStart(2, '0')}`;
+  const minutos = agora.getHours() * 60 + agora.getMinutes() + MARGEM_MIN;
+  const devidos = HORARIOS.filter((h) => h * 60 <= minutos).length;
+  const feitos = readJSON('horarios.json', []).filter((x) => x.startsWith(dia)).length;
+  return { dia, devidos, feitos };
 }
 const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'config.json'), 'utf8'));
 const TEM_API_ML = !!(process.env.ML_CLIENT_ID && process.env.ML_CLIENT_SECRET);
@@ -250,15 +249,20 @@ async function main() {
   if (args.includes('--checar')) return checar();
   if (args.includes('--tiktok-recentes')) return tiktokRecentes();
   if (AGENDADO) {
-    const slot = horarioAtual();
-    const feitos = readJSON('horarios.json', []);
-    if (feitos.includes(slot)) {
-      console.log(`⏭️  O horário ${slot} (Brasília) já foi postado. Nada a fazer.`);
+    const { dia, devidos, feitos } = cotaDoDia();
+    if (feitos >= devidos) {
+      console.log(`⏭️  ${dia}: ${feitos} de ${devidos} post(s) devidos até agora (Brasília). Nada a fazer.`);
       return;
     }
-    console.log(`🕘 Postando o horário ${slot} (Brasília)`);
+    const ultimo = readJSON('postados.json', []).at(-1);
+    const minutosDesdeUltimo = ultimo ? (Date.now() - Date.parse(ultimo.data)) / 60e3 : Infinity;
+    if (minutosDesdeUltimo < INTERVALO_MIN) {
+      console.log(`⏭️  Último post há ${Math.round(minutosDesdeUltimo)} min; espero ${INTERVALO_MIN} min entre posts.`);
+      return;
+    }
+    console.log(`🕘 ${dia}: post ${feitos + 1} de ${HORARIOS.length} (devidos até agora: ${devidos})`);
     process.on('exit', (code) => {
-      if (code === 0) writeJSON('horarios.json', [...readJSON('horarios.json', []), slot].slice(-60));
+      if (code === 0) writeJSON('horarios.json', [...readJSON('horarios.json', []), `${dia} #${feitos + 1}`].slice(-200));
     });
   }
   if (!DRY) await maybeRefreshToken();

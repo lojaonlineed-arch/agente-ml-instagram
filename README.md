@@ -36,7 +36,7 @@ Ou edite `data/produtos.txt` direto no GitHub, um link por linha.
 
 **4. Vitrine:** Settings → Pages → branch `main`, pasta `/docs`. Coloque a URL na bio do Instagram.
 
-Pronto: posta sozinho às 9h, 12h, 16h e 20h (Brasília), **1 produto por vez, em Reels** da fila (`postsPorExecucao` no `config.json`).
+Pronto: posta sozinho **1 Reel por hora, das 9h às 20h (Brasília) — 12 por dia** da fila (`postsPorExecucao` no `config.json`).
 Mantenha a fila abastecida. O token do Instagram é renovado sozinho a cada 7 dias.
 
 | Modo | Para quê |
