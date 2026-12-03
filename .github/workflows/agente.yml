@@ -33,6 +33,7 @@ on:
 
 permissions:
   contents: write
+  actions: write   # o turno agenda o próximo turno sozinho
 
 # Turnos agendados ficam numa fila só (nunca dois ao mesmo tempo). Modos manuais
 # (adicionar, checar, link...) rodam na hora, sem esperar o turno acabar.

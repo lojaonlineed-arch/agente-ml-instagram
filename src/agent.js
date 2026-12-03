@@ -53,10 +53,12 @@ function minutosDesdeUltimoPost() {
   const ultimo = readJSON('postados.json', []).at(-1);
   return ultimo ? (Date.now() - Date.parse(ultimo.data)) / 60e3 : Infinity;
 }
-/** Segundos até a próxima tentativa do turno, ou -1 se o dia acabou. */
+/** Segundos até a próxima tentativa do turno (se o dia acabou, até o 1º horário de amanhã). */
 function segundosAteProximo() {
   const { devidos, feitos, agoraMin } = cotaDoDia();
-  if (feitos >= HORARIOS.length || agoraMin >= LIMITE_MIN) return -1;
+  if (feitos >= HORARIOS.length || agoraMin >= LIMITE_MIN) {
+    return (24 * 60 - agoraMin + HORARIOS[0] * 60 - MARGEM_MIN) * 60;
+  }
   if (feitos < devidos) {
     // Devendo: respeita o intervalo mínimo; se o último post já é antigo, foi falha -> nova tentativa.
     const falta = INTERVALO_MIN - minutosDesdeUltimoPost();

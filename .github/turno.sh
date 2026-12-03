@@ -1,8 +1,18 @@
 #!/usr/bin/env bash
 # Turno do modo "agendado": posta cada horário na hora certa e salva o estado a cada post.
-# Fica ligado até o último horário do dia ou até ~5h40 (o GitHub corta jobs com 6h).
+# Cada turno dura até ~5h40 (o GitHub corta jobs com 6h) e, ao terminar, já dispara o
+# próximo turno. Assim o agente fica rodando sozinho, dia e noite, sem depender do
+# agendamento do GitHub (que atrasa e pula execuções). Para pausar: desative o workflow em Actions.
 set -u
 FIM=$(( $(date +%s) + 340 * 60 ))
+
+proximo_turno() {
+  # workflow_dispatch feito com o token do próprio workflow é permitido pelo GitHub.
+  # Se já houver um turno na fila, o GitHub mantém só um (não duplica).
+  gh workflow run agente.yml --ref main -f modo=agendado && echo "🔁 Próximo turno agendado" \
+    || echo "⚠️  Não consegui agendar o próximo turno (o agendamento de reserva assume)"
+}
+trap proximo_turno EXIT
 
 sincronizar() {
   # Traz links novos que você adicionou (produtos.txt) antes de cada tentativa.
@@ -35,9 +45,13 @@ while :; do
   atualizar_tokens
 
   ESPERA=$(node src/agent.js --espera | tail -1)
-  case "$ESPERA" in ''|*[!0-9-]*) ESPERA=600 ;; esac
-  if [ "$ESPERA" -lt 0 ]; then echo "✅ Horários de hoje encerrados"; break; fi
-  if [ $(( $(date +%s) + ESPERA )) -gt "$FIM" ]; then echo "⏹️  Fim do turno; o próximo disparo continua"; break; fi
+  case "$ESPERA" in ''|*[!0-9]*) ESPERA=600 ;; esac
+  RESTA=$(( FIM - $(date +%s) ))
+  if [ "$ESPERA" -ge "$RESTA" ]; then
+    # Próximo horário cai depois do fim deste turno: espera o que der e passa a vez.
+    [ "$RESTA" -gt 0 ] && echo "⏳ Aguardando $(( RESTA / 60 )) min e passando para o próximo turno" && sleep "$RESTA"
+    break
+  fi
   echo "⏳ Próxima tentativa em $(( ESPERA / 60 )) min"
   sleep "$ESPERA"
 done
