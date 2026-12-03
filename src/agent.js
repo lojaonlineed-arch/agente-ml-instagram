@@ -32,16 +32,38 @@ const AGENDADO = args.includes('--agendado');
 // Cota do dia: cada execução agendada conta quantos horários já chegaram hoje e quantos posts já
 // foram feitos; se estiver devendo, posta 1. Execução adiantada não faz nada; atrasada ou perdida
 // é compensada na seguinte. O disparo externo (pontual) e o do GitHub (atrasado) nunca duplicam.
+// O workflow roda em "turno": fica ligado e chama o agente de novo a cada horário (modo --espera
+// diz quanto esperar), então não depende do agendamento do GitHub ser pontual.
+const FUSO = 'America/Sao_Paulo';
 const HORARIOS = [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
 const MARGEM_MIN = 10; // pode postar até 10 min antes do horário
 const INTERVALO_MIN = 25; // nunca dois posts com menos de 25 min de diferença (evita rajadas)
+const LIMITE_MIN = 21 * 60 + 30; // depois das 21h30 não posta mais (o que faltar fica na fila p/ amanhã)
+const NOVA_TENTATIVA_MIN = 10; // se um post falhar, tenta de novo depois deste tempo
 function cotaDoDia() {
-  const agora = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' }));
+  const agora = new Date(new Date().toLocaleString('en-US', { timeZone: FUSO }));
   const dia = `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, '0')}-${String(agora.getDate()).padStart(2, '0')}`;
-  const minutos = agora.getHours() * 60 + agora.getMinutes() + MARGEM_MIN;
+  const agoraMin = agora.getHours() * 60 + agora.getMinutes();
+  const minutos = agoraMin + MARGEM_MIN;
   const devidos = HORARIOS.filter((h) => h * 60 <= minutos).length;
   const feitos = readJSON('horarios.json', []).filter((x) => x.startsWith(dia)).length;
-  return { dia, devidos, feitos };
+  return { dia, devidos, feitos, agoraMin };
+}
+function minutosDesdeUltimoPost() {
+  const ultimo = readJSON('postados.json', []).at(-1);
+  return ultimo ? (Date.now() - Date.parse(ultimo.data)) / 60e3 : Infinity;
+}
+/** Segundos até a próxima tentativa do turno, ou -1 se o dia acabou. */
+function segundosAteProximo() {
+  const { devidos, feitos, agoraMin } = cotaDoDia();
+  if (feitos >= HORARIOS.length || agoraMin >= LIMITE_MIN) return -1;
+  if (feitos < devidos) {
+    // Devendo: respeita o intervalo mínimo; se o último post já é antigo, foi falha -> nova tentativa.
+    const falta = INTERVALO_MIN - minutosDesdeUltimoPost();
+    return Math.round(Math.max(falta, NOVA_TENTATIVA_MIN) * 60);
+  }
+  const proximo = HORARIOS[feitos] * 60 - MARGEM_MIN;
+  return Math.max(30, (proximo - agoraMin) * 60);
 }
 const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'config.json'), 'utf8'));
 const TEM_API_ML = !!(process.env.ML_CLIENT_ID && process.env.ML_CLIENT_SECRET);
@@ -248,21 +270,30 @@ async function tiktokRecentes() {
 async function main() {
   if (args.includes('--checar')) return checar();
   if (args.includes('--tiktok-recentes')) return tiktokRecentes();
+  if (args.includes('--espera')) return console.log(segundosAteProximo());
   if (AGENDADO) {
-    const { dia, devidos, feitos } = cotaDoDia();
+    const { dia, devidos, feitos, agoraMin } = cotaDoDia();
+    if (agoraMin >= LIMITE_MIN) {
+      console.log(`⏭️  ${dia}: passou das ${LIMITE_MIN / 60 | 0}h${LIMITE_MIN % 60}; o que faltou fica na fila para amanhã.`);
+      return;
+    }
     if (feitos >= devidos) {
       console.log(`⏭️  ${dia}: ${feitos} de ${devidos} post(s) devidos até agora (Brasília). Nada a fazer.`);
       return;
     }
-    const ultimo = readJSON('postados.json', []).at(-1);
-    const minutosDesdeUltimo = ultimo ? (Date.now() - Date.parse(ultimo.data)) / 60e3 : Infinity;
+    const minutosDesdeUltimo = minutosDesdeUltimoPost();
     if (minutosDesdeUltimo < INTERVALO_MIN) {
       console.log(`⏭️  Último post há ${Math.round(minutosDesdeUltimo)} min; espero ${INTERVALO_MIN} min entre posts.`);
       return;
     }
     console.log(`🕘 ${dia}: post ${feitos + 1} de ${HORARIOS.length} (devidos até agora: ${devidos})`);
+    const postsAntes = readJSON('postados.json', []).length;
     process.on('exit', (code) => {
-      if (code === 0) writeJSON('horarios.json', [...readJSON('horarios.json', []), `${dia} #${feitos + 1}`].slice(-200));
+      // Só marca o horário como cumprido se um post foi publicado de verdade.
+      // Se falhar (ou não houver produto), o horário continua "devendo" e a próxima tentativa posta.
+      const postou = readJSON('postados.json', []).length > postsAntes;
+      if (code === 0 && postou) writeJSON('horarios.json', [...readJSON('horarios.json', []), `${dia} #${feitos + 1}`].slice(-200));
+      else if (code === 0) console.log('⚠️  Nenhum post publicado nesta tentativa; o horário segue pendente.');
     });
   }
   if (!DRY) await maybeRefreshToken();

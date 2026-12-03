@@ -1,12 +1,13 @@
 name: Agente ML -> Instagram
 
 on:
-  # 1 Reel por hora, das 9h às 20h de Brasília (12h-23h UTC). O GitHub atrasa 40-70 min, então
-  # roda 2x por hora e o modo "agendado" posta só o que estiver "devendo" no dia (sem duplicar).
-  # Para pontualidade total, use também o cron-job.org (modo "agendado", de hora em hora).
+  # 1 Reel por hora, das 9h às 20h de Brasília (12h-23h UTC).
+  # O modo "agendado" roda em TURNO: a execução fica ligada (até ~5h50) e posta cada horário
+  # na hora certa, sem depender do GitHub ser pontual. Os disparos abaixo só garantem que
+  # sempre haja um turno ativo; se já houver um rodando, o próximo espera na fila (não duplica).
   schedule:
-    - cron: '5,35 12-23 * * *'
-    - cron: '5 0 * * *'
+    - cron: '20 11 * * *'        # 8h20 Brasília: abre o turno da manhã antes do post das 9h
+    - cron: '5,35 12-23 * * *'   # reserva: reabre o turno se o anterior acabou ou não começou
   # Disparo remoto: qualquer alteração em data/disparar.txt roda o modo "agendado"
   # (commits do próprio agente não disparam de novo).
   push:
@@ -33,14 +34,16 @@ on:
 permissions:
   contents: write
 
+# Turnos agendados ficam numa fila só (nunca dois ao mesmo tempo). Modos manuais
+# (adicionar, checar, link...) rodam na hora, sem esperar o turno acabar.
 concurrency:
-  group: agente
+  group: ${{ (inputs.modo || 'agendado') == 'agendado' && 'agente-turno' || format('agente-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:
   rodar:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 358
     steps:
       - uses: actions/checkout@v4
 
@@ -81,13 +84,14 @@ jobs:
           FB_ACCESS_TOKEN: ${{ secrets.FB_ACCESS_TOKEN }}
           FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
           GH_TOKEN: ${{ github.token }}
+          GH_PAT: ${{ secrets.GH_PAT }}
         run: |
           case "$MODO" in
             checar)  node src/agent.js --checar ;;
             teste)   node src/agent.js --teste ;;
             preview) node src/agent.js --dry-run ;;
             postar)  node src/agent.js ;;
-            agendado) node src/agent.js --agendado ;;
+            agendado) bash .github/turno.sh ;;
             tiktok)  node src/agent.js --tiktok-recentes ;;
             adicionar) node src/adicionar.js $LINK ;;
             afiliado) node src/setup-afiliado.js "$LINK" ;;
